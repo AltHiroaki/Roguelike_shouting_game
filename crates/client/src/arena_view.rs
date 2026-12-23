@@ -124,8 +124,6 @@ fn draw_bullets(g: &Gfx, v: &ArenaView, s: &Scene) {
     let look = |b: &arena_core::bullet::Bullet| {
         if b.has(flags::GHOST) && !b.has(flags::PHASED) {
             Color::new(1.0, 1.0, 1.0, 0.55)
-        } else if b.has(flags::BLAST) {
-            palette::ORANGE
         } else if b.has(flags::POISON) {
             palette::POISON
         } else if b.has(flags::COLD) {
@@ -148,6 +146,11 @@ fn draw_bullets(g: &Gfx, v: &ArenaView, s: &Scene) {
     }
     for b in &s.sim.bullets {
         g.sprite(Sprite::Disc, v.at(lerp(b.prev, b.pos, s.t)), b.radius * v.k, look(b));
+    }
+    // 機雷は、自分のものと相手のものを輪の色で見分ける
+    for b in s.sim.bullets.iter().filter(|b| b.has(flags::MINE)) {
+        let color = if b.owner as usize == s.me { palette::ME } else { palette::FOE };
+        g.sprite(Sprite::Ring, v.at(lerp(b.prev, b.pos, s.t)), b.radius * 2.0 * v.k, alpha(color, 0.9));
     }
 }
 

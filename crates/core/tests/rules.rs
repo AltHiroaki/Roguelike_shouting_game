@@ -464,6 +464,11 @@ fn emergency_saves_once_per_round_even_from_poison() {
     idle(&mut s, POISON_INTERVAL);
     assert_eq!(s.players[0].hp, 1);
     assert!(s.players[0].is_guarding() && s.players[0].poison == 0);
+    // 散弾の残りがガード越しに当たっても、すぐには倒れない
+    let p = s.players[0].pos;
+    s.bullets.extend([Bullet { owner: 1, ..bullet(p + v2(-30.0, 0.0), v2(8.0, 0.0)) }; 5]);
+    idle(&mut s, LAST_STAND_TIME as u32 - 5);
+    assert_eq!((s.players[0].hp, s.phase), (1, Phase::Playing));
     s.players[0].hp = 1;
     s.players[0].poison = POISON_TIME;
     s.players[0].poison_stack = 3;

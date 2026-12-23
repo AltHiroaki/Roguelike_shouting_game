@@ -285,6 +285,7 @@ impl Sim {
             p.guard_left = p.guard_left.saturating_sub(1);
         }
         p.guard_wait = p.guard_wait.saturating_sub(1);
+        p.last_stand = p.last_stand.saturating_sub(1);
         p.invisible = p.invisible.saturating_sub(1);
     }
 
@@ -744,10 +745,14 @@ impl Sim {
     fn lose_hp(&mut self, i: usize, damage: i32) {
         let p = &mut self.players[i];
         p.hp -= damage;
+        if p.last_stand > 0 {
+            p.hp = p.hp.max(1);
+        }
         if p.hp > 0 || p.last_stand_used || !p.has(Ability::Emergency) {
             return;
         }
         p.last_stand_used = true;
+        p.last_stand = LAST_STAND_TIME;
         p.hp = 1;
         p.poison = 0;
         p.poison_stack = 0;

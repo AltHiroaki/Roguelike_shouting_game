@@ -129,6 +129,8 @@ pub const ZONE_HEAL: f32 = 0.03;
 pub const WORLD_TIME: u16 = 90;
 
 // --- 能力: パッシブ ---
+/// 緊急防御: HP1で踏みとどまった後、倒れない時間
+pub const LAST_STAND_TIME: u16 = 30;
 /// 渇望: 当てるたびに重なる。1つごとに移動とリロードが速くなる
 pub const THIRST_TIME: u16 = 180;
 pub const THIRST_MAX: u8 = 5;

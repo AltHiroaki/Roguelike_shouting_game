@@ -177,9 +177,10 @@ impl Gfx {
             if "、。」)ー".contains(c) {
                 next.extend(line.pop());
             }
-            // 英単語の途中では切らない
-            if c.is_ascii_alphanumeric() {
-                let tail = line.chars().rev().take_while(|c| c.is_ascii_alphanumeric()).count();
+            // 英単語や「1.5」のような数の途中では切らない
+            let in_word = |c: char| c.is_ascii_alphanumeric() || c == '.';
+            if in_word(c) {
+                let tail = line.chars().rev().take_while(|&c| in_word(c)).count();
                 if tail > 0 && tail < line.chars().count() {
                     next = line.split_off(line.len() - tail);
                 }

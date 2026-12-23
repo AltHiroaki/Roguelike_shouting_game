@@ -43,6 +43,8 @@ pub struct Player {
     pub charged: bool,
     /// 緊急防御をこのラウンドで使った
     pub last_stand_used: bool,
+    /// 緊急防御で踏みとどまっている残り時間。この間はHPが1より減らない
+    pub last_stand: u16,
 
     // --- 状態 ---
     /// 反動や吹き飛びで動く速さ
@@ -99,6 +101,7 @@ impl Player {
             zone_left: 0,
             charged: false,
             last_stand_used: false,
+            last_stand: 0,
             push: V2::default(),
             poison: 0,
             poison_stack: 0,
