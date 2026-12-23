@@ -32,6 +32,14 @@ pub enum Event {
     Guard { who: u8, pos: V2 },
     Teleport { who: u8, from: V2, to: V2 },
     TheWorld { who: u8, pos: V2 },
+    Explosion { who: u8, pos: V2, radius: f32 },
+    /// 緊急防御で踏みとどまった
+    LastStand { who: u8, pos: V2 },
+    Frozen { who: u8, pos: V2 },
+    /// 専守防衛で弾をはね返した
+    Deflect { who: u8, pos: V2 },
+    /// 小型化で弾がかすった
+    Graze { who: u8, pos: V2 },
     ReloadDone { who: u8 },
     Knockout { who: u8, pos: V2 },
     CountdownTick { left: u8 },
@@ -108,10 +116,24 @@ impl Sim {
                 }
             }
             Phase::Playing => {
+                // “世界”を使った側だけが動ける。同時に使ったときは両方動ける
+                let stopped = [1, 0].map(|other| self.players[other].world > 0);
                 for (i, input) in inputs.into_iter().enumerate() {
-                    self.update_player(i, input);
+                    if stopped[i] && self.players[i].world == 0 {
+                        // 止まっている間から押していた射撃で、動いた瞬間に暴発させない
+                        self.players[i].fire_held = input.has(Input::FIRE);
+                    } else {
+                        self.update_player(i, input);
+                    }
                 }
-                self.update_bullets();
+                if self.time_stopped() {
+                    self.bullets.iter_mut().for_each(|b| b.prev = b.pos);
+                } else {
+                    self.update_bullets();
+                }
+                for p in &mut self.players {
+                    p.world = p.world.saturating_sub(1);
+                }
                 self.check_knockout();
             }
             Phase::RoundEnd { winner } => {
@@ -145,6 +167,11 @@ impl Sim {
                 }
             }
         }
+    }
+
+    /// “世界”で時間が止まっているか
+    pub fn time_stopped(&self) -> bool {
+        self.players.iter().any(|p| p.world > 0)
     }
 
     pub fn wants_rematch(&self, slot: usize) -> bool {
@@ -244,7 +271,7 @@ impl Sim {
         self.players[i].aim = input.aim_radians();
         self.tick_guard(i);
         if input.has(Input::GUARD) && self.players[i].guard_wait == 0 && !self.players[i].is_guarding() {
-            self.start_guard(i, true);
+            self.start_guard(i);
         }
         self.tick_status(i);
         self.move_player(i, input);
@@ -253,60 +280,50 @@ impl Sim {
 
     fn tick_guard(&mut self, i: usize) {
         let p = &mut self.players[i];
-        p.guard_left = p.guard_left.saturating_sub(1);
+        if p.world == 0 {
+            // 時を止めている間は、自分を守る時間も減らない
+            p.guard_left = p.guard_left.saturating_sub(1);
+        }
         p.guard_wait = p.guard_wait.saturating_sub(1);
         p.invisible = p.invisible.saturating_sub(1);
-        if p.second_guard > 0 {
-            p.second_guard -= 1;
-            if p.second_guard == 0 {
-                p.guard_left = GUARD_TIME;
-                self.events.push(Event::Guard { who: i as u8, pos: p.pos });
-            }
-        }
     }
 
-    /// `with_skills`が偽なら、ガードだけを出して連動する能力と待ち時間には触れない
-    fn start_guard(&mut self, i: usize, with_skills: bool) {
+    fn start_guard(&mut self, i: usize) {
         let who = i as u8;
         let p = &mut self.players[i];
+        let from = p.pos;
         p.guard_left = GUARD_TIME;
-        self.events.push(Event::Guard { who, pos: p.pos });
-        if !with_skills {
-            return;
-        }
         p.guard_wait = p.stats.guard_cooldown;
+        p.poison = 0;
+        p.poison_stack = 0;
+        self.events.push(Event::Guard { who, pos: from });
         if p.has(Ability::TacReload) {
             p.ammo = p.stats.max_ammo;
             p.reload_left = 0;
-        }
-        if p.has(Ability::ExcDefense) {
-            p.second_guard = EXC_DEFENSE_DELAY;
+            p.charged = true;
         }
         if p.has(Ability::Invisible) {
             p.invisible = INVISIBLE_TIME;
         }
         if p.has(Ability::SelfRegen) {
-            let amount = (p.stats.max_hp as f32 * REGEN_RATE) as i32;
-            p.heal(amount);
-            self.events.push(Event::Heal { who, pos: p.pos, amount });
+            p.zone = from;
+            p.zone_left = ZONE_TIME;
+        }
+        if p.has(Ability::TheWorld) {
+            p.world = WORLD_TIME;
+            self.events.push(Event::TheWorld { who, pos: from });
         }
         if p.has(Ability::Teleport) {
             let r = p.stats.radius + PLAYER_WALL_GAP;
-            let mut to = p.pos + V2::from_angle(p.aim) * TELEPORT_DISTANCE;
+            let mut to = from + V2::from_angle(p.aim) * TELEPORT_DISTANCE;
             to.x = to.x.clamp(r, ARENA_W - r);
             to.y = to.y.clamp(r, ARENA_H - r);
             if !blocked(&self.walls, to, r) {
-                self.events.push(Event::Teleport { who, from: p.pos, to });
                 p.pos = to;
                 p.prev = to;
+                self.events.push(Event::Teleport { who, from, to });
+                self.explode(i, from, TELEPORT_BLAST_RADIUS, TELEPORT_BLAST_DAMAGE, 0);
             }
-        }
-        if p.has(Ability::TheWorld) {
-            let pos = p.pos;
-            self.bullets.retain(|b| {
-                b.owner == who || (b.pos - pos).len_sq() >= THE_WORLD_RANGE * THE_WORLD_RANGE
-            });
-            self.events.push(Event::TheWorld { who, pos });
         }
     }
 
@@ -328,17 +345,30 @@ impl Sim {
                 p.poison_stack = 0;
             }
         }
-        if dot > 0 {
-            p.hp -= dot;
-            self.events.push(Event::DamageOverTime { who: i as u8, pos: p.pos, damage: dot });
-        }
         p.cold = p.cold.saturating_sub(1);
+        if p.cold == 0 {
+            p.cold_hits = 0;
+        }
+        p.frozen = p.frozen.saturating_sub(1);
+        p.freeze_immune = p.freeze_immune.saturating_sub(1);
         p.thirst = p.thirst.saturating_sub(1);
-        if p.confidence > 0 {
-            p.confidence -= 1;
-            if p.confidence == 0 && p.hp > 0 {
-                p.hp = (p.hp + CONFIDENCE_HP - 1) / CONFIDENCE_HP;
+        if p.thirst == 0 {
+            p.thirst_stack = 0;
+        }
+        p.confidence = p.confidence.saturating_sub(1);
+        if p.zone_left > 0 {
+            p.zone_left -= 1;
+            let amount = ((p.stats.max_hp as f32 * ZONE_HEAL).round() as i32).min(p.stats.max_hp - p.hp);
+            let inside = (p.pos - p.zone).len_sq() < ZONE_RADIUS * ZONE_RADIUS;
+            if inside && amount > 0 && p.zone_left % ZONE_INTERVAL == 0 {
+                p.heal(amount);
+                self.events.push(Event::Heal { who: i as u8, pos: p.pos, amount });
             }
+        }
+        if dot > 0 {
+            let pos = self.players[i].pos;
+            self.events.push(Event::DamageOverTime { who: i as u8, pos, damage: dot });
+            self.lose_hp(i, dot);
         }
     }
 
@@ -349,11 +379,21 @@ impl Sim {
             dir = dir * std::f32::consts::FRAC_1_SQRT_2;
         }
         let p = &mut self.players[i];
+        let moving = dir != V2::default() && p.frozen == 0;
+        p.still = if moving { 0 } else { p.still.saturating_add(1) };
+        p.run = match (moving, p.has(Ability::Idaten)) {
+            (true, true) => (p.run + 1).min(RUN_TIME),
+            _ => p.run.saturating_sub(6),
+        };
         let r = p.stats.radius + PLAYER_WALL_GAP;
-        let speed = p.current_speed();
+        let step = dir * p.current_speed() + p.push;
+        p.push = p.push * PUSH_KEEP;
+        if p.push.len_sq() < 0.01 {
+            p.push = V2::default();
+        }
         // 速い状態でも薄い壁を飛び越えないよう、短く区切って動かす
-        let n = (speed / 4.0).ceil().max(1.0) as u32;
-        let d = dir * (speed / n as f32);
+        let n = (step.len() / 4.0).ceil().max(1.0) as u32;
+        let d = step * (1.0 / n as f32);
         for _ in 0..n {
             let nx = v2(p.pos.x + d.x, p.pos.y);
             if !blocked(&self.walls, nx, r) {
@@ -369,15 +409,23 @@ impl Sim {
     // ---------------------------------------------------------------- 武器
 
     fn tick_weapon(&mut self, i: usize, input: Input) {
+        let frame = self.frame;
         let p = &mut self.players[i];
         p.fire_wait = p.fire_wait.saturating_sub(1);
         if p.reload_left > 0 {
-            p.reload_left -= 1;
+            // 渇望で重なった分だけ、ときどき余分に進める
+            let bonus = frame * p.thirst_stack as u32 % 10 < p.thirst_stack as u32;
+            p.reload_left = p.reload_left.saturating_sub(1 + bonus as u16);
             if p.reload_left == 0 {
-                p.ammo = p.stats.max_ammo;
-                self.events.push(Event::ReloadDone { who: i as u8 });
+                p.ammo = if p.stats.auto_load { p.ammo + 1 } else { p.stats.max_ammo };
+                if p.ammo >= p.stats.max_ammo {
+                    self.events.push(Event::ReloadDone { who: i as u8 });
+                }
             }
         } else if input.has(Input::RELOAD) && p.ammo < p.stats.max_ammo && p.burst_left == 0 {
+            p.reload_left = p.stats.reload;
+        }
+        if p.stats.auto_load && p.reload_left == 0 && p.ammo < p.stats.max_ammo {
             p.reload_left = p.stats.reload;
         }
 
@@ -391,7 +439,8 @@ impl Sim {
             if p.burst_wait == 0 {
                 p.burst_left -= 1;
                 p.burst_wait = BURST_INTERVAL;
-                self.shoot(i);
+                let finish = if p.burst_left == 0 { BURST_FINISH } else { 1.0 };
+                self.shoot(i, finish);
             }
         }
 
@@ -402,63 +451,106 @@ impl Sim {
             p.ammo -= 1;
             p.burst_left = p.stats.burst - 1;
             p.burst_wait = BURST_INTERVAL;
-            if p.ammo == 0 {
+            p.volley = (p.volley + 1) % 3;
+            p.burst_power = take_shot_power(p);
+            let last = p.ammo == 0;
+            if last && !p.stats.auto_load {
                 p.reload_left = p.stats.reload;
             }
-            let emergency = p.ammo == 0 && p.has(Ability::Emergency) && !p.is_guarding();
-            let ready = p.guard_wait == 0;
-            self.shoot(i);
-            if emergency {
-                self.start_guard(i, ready);
+            if p.stats.bullet_flags & flags::KNOCK != 0 {
+                p.push += V2::from_angle(p.aim) * -SHOTGUN_RECOIL;
+            }
+            self.shoot(i, 1.0);
+            if last && self.players[i].has(Ability::Danmaku) {
+                self.shoot_ring(i);
             }
         }
     }
 
-    fn shoot(&mut self, i: usize) {
+    fn shoot(&mut self, i: usize, power: f32) {
         let p = &self.players[i];
-        let s = p.stats;
-        self.events.push(Event::Shot { who: i as u8, pos: p.pos, dir: p.aim });
-        for n in 0..s.pellets {
-            if self.bullets.len() >= MAX_BULLETS {
-                break;
+        let (pos, aim, s) = (p.pos, p.aim, p.stats);
+        let (mut pellets, mut fast, mut heavy) = (s.pellets, 1.0, (1.0, 1.0));
+        if p.has(Ability::ThreeInOne) {
+            match p.volley {
+                1 => pellets += 2,
+                2 => fast = TRIO_SPEED,
+                _ => heavy = (TRIO_DAMAGE, TRIO_SIZE),
             }
-            let (mut angle, mut speed) = (p.aim, s.bullet_speed);
-            if s.pellets > 1 {
+        }
+        let base = Bullet {
+            pos,
+            prev: pos,
+            vel: V2::default(),
+            radius: s.bullet_radius * heavy.1,
+            damage: s.damage * p.burst_power * power * heavy.0,
+            owner: i as u8,
+            flags: s.bullet_flags,
+            bounces_left: s.bounces,
+            age: 0,
+            life: s.bullet_life,
+        };
+        self.events.push(Event::Shot { who: i as u8, pos, dir: aim });
+        for n in 0..pellets {
+            let (mut angle, mut speed) = (aim, s.bullet_speed * fast);
+            if pellets > 1 {
                 match s.spread {
-                    Spread::Fan => angle += (n as f32 - (s.pellets - 1) as f32 / 2.0) * 0.2,
+                    Spread::Fan => angle += (n as f32 - (pellets - 1) as f32 / 2.0) * 0.2,
                     Spread::Random(range) => {
                         angle += self.rng.range(-0.5, 0.5) * range;
                         speed *= self.rng.range(0.9, 1.1);
                     }
                 }
             }
-            self.bullets.push(Bullet {
-                pos: p.pos,
-                prev: p.pos,
-                vel: V2::from_angle(angle) * speed,
-                radius: BULLET_SIZE / 2.0,
-                damage: s.damage,
-                owner: i as u8,
-                flags: s.bullet_flags,
-                bounces_left: s.bounces,
-                age: 0,
-                life: s.bullet_life,
-            });
+            self.add_bullet(Bullet { vel: V2::from_angle(angle) * speed, ..base });
+        }
+    }
+
+    /// 弾幕の最後の1発。全方位に撃つ
+    fn shoot_ring(&mut self, i: usize) {
+        let p = &self.players[i];
+        let (pos, aim, s) = (p.pos, p.aim, p.stats);
+        let base = Bullet {
+            pos,
+            prev: pos,
+            vel: V2::default(),
+            radius: s.bullet_radius,
+            damage: s.damage * p.burst_power,
+            owner: i as u8,
+            flags: s.bullet_flags,
+            bounces_left: s.bounces,
+            age: 0,
+            life: s.bullet_life,
+        };
+        for n in 0..RING_BULLETS {
+            let angle = aim + (n as f32 + 0.5) * std::f32::consts::TAU / RING_BULLETS as f32;
+            self.add_bullet(Bullet { vel: V2::from_angle(angle) * s.bullet_speed, ..base });
+        }
+    }
+
+    fn add_bullet(&mut self, b: Bullet) {
+        if self.bullets.len() < MAX_BULLETS {
+            self.bullets.push(b);
         }
     }
 
     // ------------------------------------------------------------------ 弾
 
     fn update_bullets(&mut self) {
-        let mut bullets = std::mem::take(&mut self.bullets);
-        bullets.retain_mut(|b| self.update_bullet(b, true));
-        self.bullets = bullets;
+        self.advance_bullets(true);
     }
 
     /// 決着後の余韻では、弾は飛び続けるが誰にも当たらない
     fn drift_bullets(&mut self) {
+        self.advance_bullets(false);
+    }
+
+    fn advance_bullets(&mut self, can_hit: bool) {
         let mut bullets = std::mem::take(&mut self.bullets);
-        bullets.retain_mut(|b| self.update_bullet(b, false));
+        bullets.retain_mut(|b| self.update_bullet(b, can_hit));
+        // 処理中に分裂して増えた弾は`self.bullets`に入っている
+        bullets.append(&mut self.bullets);
+        bullets.truncate(MAX_BULLETS);
         self.bullets = bullets;
     }
 
@@ -469,25 +561,41 @@ impl Sim {
         if b.age >= b.life {
             return false;
         }
+        b.change_speed();
         let n = b.substeps();
         for _ in 0..n {
             match b.advance(n, &self.walls) {
                 Contact::None => {}
-                Contact::Bounced => self.events.push(Event::Bounce { pos: b.pos }),
+                Contact::Bounced => {
+                    self.events.push(Event::Bounce { pos: b.pos });
+                    if b.has(flags::SPLIT) {
+                        self.split(b);
+                    }
+                }
                 Contact::Stopped => {
                     self.events.push(Event::BulletGone { pos: b.pos });
+                    if can_hit && b.has(flags::BLAST) {
+                        self.explode(b.owner as usize, b.pos, BLAST_RADIUS, b.damage * BLAST_RATE, b.flags);
+                    }
                     return false;
                 }
             }
             if can_hit {
                 for i in 0..2 {
-                    if b.owner as usize == i && b.age <= BULLET_SAFE_TIME {
+                    if b.owner as usize == i && !b.can_hit_owner() {
                         continue;
                     }
                     let reach = self.players[i].stats.radius + b.radius;
-                    if (b.pos - self.players[i].pos).len_sq() < reach * reach {
+                    let gap = (b.pos - self.players[i].pos).len_sq();
+                    if gap < reach * reach {
+                        if self.try_deflect(i, b) {
+                            return true;
+                        }
                         self.hit(i, b);
                         return false;
+                    }
+                    if b.owner as usize != i {
+                        self.graze(i, b, gap < (reach + GRAZE_RANGE).powi(2));
                     }
                 }
             }
@@ -495,52 +603,181 @@ impl Sim {
         true
     }
 
+    /// 制御不能: 1発が3発になり、でたらめな向きへ散る
+    fn split(&mut self, b: &mut Bullet) {
+        b.flags &= !flags::SPLIT;
+        let (speed, angle) = (b.vel.len(), b.vel.angle());
+        for _ in 0..2 {
+            let turned = angle + self.rng.range(-0.5, 0.5) * SPLIT_SPREAD;
+            self.add_bullet(Bullet { vel: V2::from_angle(turned) * speed, ..*b });
+        }
+        b.vel = V2::from_angle(angle + self.rng.range(-0.5, 0.5) * SPLIT_SPREAD) * speed;
+    }
+
+    /// 専守防衛: ガード中に当たった弾を、相手に向けてはね返す
+    fn try_deflect(&mut self, i: usize, b: &mut Bullet) -> bool {
+        let p = &self.players[i];
+        if b.owner as usize == i || !p.is_guarding() || !p.has(Ability::ExcDefense) {
+            return false;
+        }
+        let to_foe = (self.players[1 - i].pos - b.pos).angle();
+        b.vel = V2::from_angle(to_foe) * b.vel.len().max(BULLET_SPEED);
+        b.damage *= DEFLECT_DAMAGE;
+        b.owner = i as u8;
+        b.age = 0;
+        b.flags &= !(flags::MINE | flags::ACCEL | flags::NEAR | flags::GRAZED);
+        self.events.push(Event::Deflect { who: i as u8, pos: b.pos });
+        true
+    }
+
+    /// 小型化: 当たらずに体のすぐ近くを通り過ぎた弾で、弾が補充される
+    fn graze(&mut self, i: usize, b: &mut Bullet, near: bool) {
+        if near {
+            b.flags |= flags::NEAR;
+            return;
+        }
+        if !b.has(flags::NEAR) || b.has(flags::GRAZED) {
+            return;
+        }
+        b.flags |= flags::GRAZED;
+        let p = &mut self.players[i];
+        if !p.has(Ability::SmallBoy) {
+            return;
+        }
+        if p.is_reloading() {
+            // 0にすると補充の処理が飛ばされるので、最後の1フレームは残す
+            p.reload_left = p.reload_left.saturating_sub(GRAZE_RELOAD).max(1);
+        } else {
+            p.ammo = (p.ammo + 1).min(p.stats.max_ammo);
+        }
+        self.events.push(Event::Graze { who: i as u8, pos: p.pos });
+    }
+
+    /// `owner`の相手だけを巻き込む爆発。壁越しにも届く
+    fn explode(&mut self, owner: usize, pos: V2, radius: f32, damage: f32, bullet_flags: u16) {
+        self.events.push(Event::Explosion { who: owner as u8, pos, radius });
+        let foe = &mut self.players[1 - owner];
+        let away = foe.pos - pos;
+        let reach = radius + foe.stats.radius;
+        if away.len_sq() < reach * reach {
+            foe.push = V2::from_angle(away.angle()) * BLAST_PUSH;
+            self.strike(1 - owner, owner, pos, damage, bullet_flags);
+        }
+    }
+
     fn hit(&mut self, i: usize, b: &Bullet) {
+        let from = b.owner as usize;
+        if from != i {
+            let push = match () {
+                _ if b.has(flags::BLAST) => BLAST_PUSH,
+                _ if b.has(flags::KNOCK) => SHOTGUN_PUSH,
+                _ => 0.0,
+            };
+            if push > 0.0 {
+                self.players[i].push = V2::from_angle(b.vel.angle()) * push;
+            }
+        }
+        self.strike(i, from, b.pos, b.damage, b.flags);
+    }
+
+    /// `from`の攻撃が`i`に当たったときの処理。ダメージと、両者の能力の効果をまとめて行う
+    fn strike(&mut self, i: usize, from: usize, pos: V2, damage: f32, bullet_flags: u16) {
+        let who = i as u8;
         let p = &mut self.players[i];
         let guarded = p.is_guarding();
-        let mut damage = b.damage as f32;
-        if p.has(Ability::BuildUp) {
-            damage *= BUILD_UP_DAMAGE_TAKEN;
+        let mut damage = damage;
+        if p.is_braced() {
+            damage *= BRACE_TAKEN;
         }
         if guarded {
             damage *= GUARD_DAMAGE_RATE;
-        }
-        let damage = (damage as i32).max(1);
-        if p.has(Ability::Delay) {
-            p.delayed_damage += damage;
         } else {
-            p.hp -= damage;
+            if p.is_confident() {
+                damage *= CONFIDENCE_TAKEN;
+            }
+            p.confidence = CONFIDENCE_TIME;
+            if bullet_flags & flags::POISON != 0 {
+                p.poison = POISON_TIME;
+                p.poison_stack = (p.poison_stack + 1).min(POISON_MAX_STACK);
+            }
+            if bullet_flags & flags::COLD != 0 && p.freeze_immune == 0 {
+                p.cold = COLD_TIME;
+                p.cold_hits += 1;
+                if p.cold_hits >= COLD_HITS {
+                    p.cold = 0;
+                    p.cold_hits = 0;
+                    p.frozen = FREEZE_TIME;
+                    p.freeze_immune = FREEZE_IMMUNE;
+                    self.events.push(Event::Frozen { who, pos: p.pos });
+                }
+            }
         }
-        if b.flags & flags::POISON != 0 {
-            p.poison = POISON_TIME;
-            p.poison_stack = (p.poison_stack + 1).min(POISON_MAX_STACK);
+        let damage = (damage.round() as i32).max(1);
+        self.events.push(Event::Hit { who, pos, damage, guarded });
+        if self.players[i].has(Ability::Delay) {
+            self.players[i].delayed_damage += damage;
+        } else {
+            self.lose_hp(i, damage);
         }
-        if b.flags & flags::COLD != 0 {
-            p.cold = COLD_TIME;
-        }
-        self.events.push(Event::Hit { who: i as u8, pos: b.pos, damage, guarded });
 
         // 当てた側の能力。自分の弾に当たったときは働かない
-        if b.owner as usize == i {
+        let o = &mut self.players[from];
+        if from == i || o.hp <= 0 {
             return;
         }
-        let o = &mut self.players[b.owner as usize];
-        if o.hp <= 0 {
-            return;
-        }
-        if b.flags & flags::DRAIN != 0 {
-            let amount = (b.damage / 2).max(1);
+        if bullet_flags & flags::DRAIN != 0 {
+            let missing = 1.0 - o.hp as f32 / o.stats.max_hp as f32;
+            let rate = DRAIN_RATE.0 + (DRAIN_RATE.1 - DRAIN_RATE.0) * missing;
+            let amount = ((damage as f32 * rate).round() as i32).max(1);
             o.heal(amount);
-            self.events.push(Event::Heal { who: b.owner, pos: o.pos, amount });
+            self.events.push(Event::Heal { who: from as u8, pos: o.pos, amount });
         }
         if o.has(Ability::Thirst) {
             o.thirst = THIRST_TIME;
+            o.thirst_stack = (o.thirst_stack + 1).min(THIRST_MAX);
         }
-        if o.has(Ability::Confidence) {
-            if o.confidence == 0 {
-                o.hp *= CONFIDENCE_HP;
-            }
-            o.confidence = CONFIDENCE_TIME;
+        if o.has(Ability::Delay) {
+            o.delayed_damage = (o.delayed_damage - (damage as f32 * DELAY_PAYBACK).round() as i32).max(0);
         }
     }
+
+    fn lose_hp(&mut self, i: usize, damage: i32) {
+        let p = &mut self.players[i];
+        p.hp -= damage;
+        if p.hp > 0 || p.last_stand_used || !p.has(Ability::Emergency) {
+            return;
+        }
+        p.last_stand_used = true;
+        p.hp = 1;
+        p.poison = 0;
+        p.poison_stack = 0;
+        p.delayed_damage = 0;
+        p.guard_left = GUARD_TIME;
+        self.events.push(Event::LastStand { who: i as u8, pos: p.pos });
+    }
+}
+
+/// 引き金を引いた瞬間の状態で決まる威力の倍率。1発限りの強化はここで使い切る
+fn take_shot_power(p: &mut Player) -> f32 {
+    let mut power = 1.0;
+    if p.has(Ability::BigCapacity) {
+        // 今撃つ1発は、もう残弾から引かれている
+        power += HEAT_DAMAGE * (p.stats.max_ammo - p.ammo - 1) as f32;
+    }
+    if std::mem::take(&mut p.charged) {
+        power *= CHARGE_DAMAGE;
+    }
+    if std::mem::take(&mut p.invisible) > 0 {
+        power *= AMBUSH_DAMAGE;
+    }
+    if p.is_sprinting() {
+        power *= RUN_DAMAGE;
+    }
+    if p.is_confident() {
+        power *= CONFIDENCE_DAMAGE;
+    }
+    if p.is_braced() {
+        power *= BRACE_DAMAGE;
+    }
+    power
 }

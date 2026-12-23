@@ -1,6 +1,7 @@
 //! CPU対戦の相手。人間と同じ[`Input`]だけで操作し、特別な権限は持たない。
 
-use crate::bullet::Bullet;
+use crate::ability::Ability;
+use crate::bullet::{flags, Bullet};
 use crate::consts::*;
 use crate::input::Input;
 use crate::map::blocked;
@@ -38,6 +39,8 @@ pub struct Skill {
     pub fire_gap: u32,
     pub dodges: bool,
     pub guard_chance: f32,
+    /// 持っている能力に合わせて動きを変える
+    pub uses_abilities: bool,
 }
 
 pub struct Bot {
@@ -58,9 +61,9 @@ const REPLAN_STEP: f32 = 50.0;
 impl Bot {
     pub fn new(slot: usize, level: Level, seed: u64) -> Bot {
         let skill = match level {
-            Level::Easy => Skill { think: 30, aim_error: 0.30, lead: 0.0, fire_gap: 48, dodges: false, guard_chance: 0.15 },
-            Level::Normal => Skill { think: 16, aim_error: 0.13, lead: 0.6, fire_gap: 24, dodges: true, guard_chance: 0.45 },
-            Level::Hard => Skill { think: 8, aim_error: 0.05, lead: 1.0, fire_gap: 12, dodges: true, guard_chance: 0.9 },
+            Level::Easy => Skill { think: 30, aim_error: 0.30, lead: 0.0, fire_gap: 48, dodges: false, guard_chance: 0.15, uses_abilities: false },
+            Level::Normal => Skill { think: 16, aim_error: 0.13, lead: 0.6, fire_gap: 24, dodges: true, guard_chance: 0.45, uses_abilities: true },
+            Level::Hard => Skill { think: 8, aim_error: 0.05, lead: 1.0, fire_gap: 12, dodges: true, guard_chance: 0.9, uses_abilities: true },
         };
         Bot::with_skill(slot, skill, seed)
     }
@@ -112,7 +115,8 @@ impl Bot {
 
         // 見えない相手は、最後に狙っていた向きのまま撃つしかない
         if foe.invisible == 0 {
-            let flight = to_foe.len() / me.stats.bullet_speed;
+            let accel = me.stats.bullet_flags & flags::ACCEL != 0;
+            let flight = to_foe.len() / me.stats.bullet_speed / if accel { 1.6 } else { 1.0 };
             let target = foe.pos + (foe.pos - foe.prev) * (flight * self.skill.lead);
             let want = (target - me.pos).angle() + self.aim_offset;
             let diff = wrap(want - self.aim);
@@ -124,20 +128,47 @@ impl Bot {
         input.set(Input::UP, self.dir.y < -0.3);
         input.set(Input::DOWN, self.dir.y > 0.3);
         input.set(Input::GUARD, self.guard);
-        let range = me.stats.bullet_speed * me.stats.bullet_life as f32 + foe.stats.radius;
-        if clear && to_foe.len() < range && sim.frame >= self.next_shot {
+        let range = me.stats.reach() + foe.stats.radius;
+        let through_wall = self.skill.uses_abilities && me.has(Ability::Ghost);
+        if (clear || through_wall) && to_foe.len() < range && sim.frame >= self.next_shot {
             input.set(Input::FIRE, true);
             self.next_shot = sim.frame + self.skill.fire_gap.max(2);
         }
         input.set(Input::RELOAD, !clear && me.ammo * 2 < me.stats.max_ammo);
+        if self.skill.uses_abilities {
+            self.use_abilities(sim, clear, input);
+        }
+    }
+
+    fn use_abilities(&self, sim: &Sim, clear: bool, input: &mut Input) {
+        let me = &sim.players[self.slot];
+        let distance = (sim.players[1 - self.slot].pos - me.pos).len();
+        let hurt = me.hp * 4 <= me.stats.max_hp * 3;
+        let guard = (me.has(Ability::SelfRegen) && hurt)
+            || (me.has(Ability::TacReload) && me.is_reloading())
+            || (me.has(Ability::Teleport) && distance < TELEPORT_BLAST_RADIUS)
+            || (me.has(Ability::Invisible) && clear && me.ammo > 0 && distance < 350.0)
+            || (me.has(Ability::TheWorld) && clear && me.ammo > 1 && distance < 400.0)
+            || me.poison_stack >= 3;
+        if guard {
+            input.set(Input::GUARD, true);
+        }
+        // 構えている時間と、位置を変える時間を交互に取る
+        let brace = me.has(Ability::BuildUp) && clear && sim.frame % 120 < 70 && !self.threat(sim, 20.0);
+        if brace {
+            for b in [Input::LEFT, Input::RIGHT, Input::UP, Input::DOWN] {
+                input.set(b, false);
+            }
+        }
     }
 
     /// 8方向とその場待機に点数をつけ、最も良い動きを選ぶ
     fn plan_move(&mut self, sim: &Sim, clear: bool) -> V2 {
         let me = &sim.players[self.slot];
         let foe = &sim.players[1 - self.slot];
-        let short_range = me.stats.bullet_life < BULLET_LIFE;
-        let ideal = if short_range { 90.0 } else { 300.0 };
+        let far = if self.skill.uses_abilities && me.world > 0 { 110.0 } else { 300.0 };
+        let ideal = (me.stats.reach() * 0.6).min(far);
+        let stay = self.skill.uses_abilities && me.zone_left > 0 && me.hp < me.stats.max_hp;
         let r = me.stats.radius + PLAYER_WALL_GAP;
         let mut best = (f32::MIN, V2::default());
         for k in 0..=DIRS {
@@ -152,6 +183,9 @@ impl Bot {
                 score -= 1000.0;
             }
             score -= ((foe.pos - at).len() - ideal).abs() * 0.25;
+            if stay && (me.zone - at).len_sq() > ZONE_RADIUS * ZONE_RADIUS {
+                score -= 50.0;
+            }
             // 急な切り返しを減らして、自然な動きにする
             score += dir.dot(self.dir) * 12.0;
             if !clear && can_see(sim, at, foe.pos) {
@@ -172,7 +206,7 @@ impl Bot {
     }
 
     fn dangerous(&self, b: &Bullet) -> bool {
-        b.owner as usize != self.slot || b.age > BULLET_SAFE_TIME
+        b.owner as usize != self.slot || b.can_hit_owner()
     }
 
     fn threat(&self, sim: &Sim, within: f32) -> bool {
@@ -184,7 +218,8 @@ impl Bot {
 /// 弾がこのまま`frames`フレーム直進したとき、`p`の周囲を通るか
 fn passes_near(b: &Bullet, p: V2, r: f32, frames: f32) -> bool {
     let speed_sq = b.vel.len_sq();
-    let t = ((p - b.pos).dot(b.vel) / speed_sq).clamp(0.0, frames);
+    // 止まった弾で0で割らないようにする
+    let t = ((p - b.pos).dot(b.vel) / speed_sq.max(1e-6)).clamp(0.0, frames);
     (b.pos + b.vel * t - p).len_sq() < r * r
 }
 

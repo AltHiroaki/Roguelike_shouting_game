@@ -8,14 +8,13 @@
 //! つきにくいので、測定では人間に近い腕前を使う。それでも瞬間移動や透明化のように、
 //! 使い方で差が出る能力は低めに出る。
 use arena_core::bot::{Bot, Skill};
-use arena_core::consts::{GHOST_TIME, REGEN_RATE};
 use arena_core::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// 弾を見て避ける人と、避けずに撃ち合う人
 const STYLES: [(&str, Skill); 2] = [
-    ("避ける", Skill { think: 30, aim_error: 0.05, lead: 0.8, fire_gap: 14, dodges: true, guard_chance: 0.5 }),
-    ("撃ち合う", Skill { think: 20, aim_error: 0.12, lead: 0.7, fire_gap: 18, dodges: false, guard_chance: 0.5 }),
+    ("避ける", Skill { think: 30, aim_error: 0.05, lead: 0.8, fire_gap: 14, dodges: true, guard_chance: 0.5, uses_abilities: true }),
+    ("撃ち合う", Skill { think: 20, aim_error: 0.12, lead: 0.7, fire_gap: 18, dodges: false, guard_chance: 0.5, uses_abilities: true }),
 ];
 /// 単体で戦う回数(腕前とマップの組み合わせごと)
 const SOLO_ROUNDS: u64 = 400;
@@ -32,30 +31,13 @@ fn duel(map: MapKind, style: usize, seed: u64, cards: [&[Ability]; 2]) -> (f64, 
     let skill = STYLES[style].1;
     let mut bots = [Bot::with_skill(0, skill, seed ^ 0x5EED), Bot::with_skill(1, skill, seed ^ 0xB07)];
     while s.frame < TIME_LIMIT {
-        let mut inputs = [bots[0].think(&s), bots[1].think(&s)];
-        for (i, input) in inputs.iter_mut().enumerate() {
-            use_abilities(&s, i, input);
-        }
+        let inputs = [bots[0].think(&s), bots[1].think(&s)];
         s.step(inputs);
         if let Phase::RoundEnd { winner } = s.phase {
             return (winner.map_or(0.5, |w| 1.0 - w as f64), s.frame);
         }
     }
     (0.5, s.frame)
-}
-
-/// ゲーム内のCPUがしない、能力に合わせた操作を足す
-fn use_abilities(s: &Sim, i: usize, input: &mut Input) {
-    let (me, foe) = (&s.players[i], &s.players[1 - i]);
-    let hurt = me.hp as f32 <= me.stats.max_hp as f32 * (1.0 - REGEN_RATE);
-    if (me.has(Ability::SelfRegen) && hurt) || (me.has(Ability::TacReload) && me.is_reloading()) {
-        input.set(Input::GUARD, true);
-    }
-    // 壁を抜けて届く距離なら、相手が見えなくても撃つ
-    let reach = me.stats.bullet_speed * GHOST_TIME.min(me.stats.bullet_life) as f32;
-    if me.has(Ability::Ghost) && (foe.pos - me.pos).len() < reach && s.frame % 16 == 0 {
-        input.set(Input::FIRE, true);
-    }
 }
 
 /// `0..n`の仕事を全コアに分け、結果を足し合わせる

@@ -3,7 +3,7 @@
 use arena_core::Input;
 
 /// 通信形式か対戦ルールを変えたら増やす。違う版どうしの対戦を接続時に断るために使う。
-pub const PROTOCOL: u16 = 2;
+pub const PROTOCOL: u16 = 3;
 
 /// 1通に載せる入力の上限。これより多く未達の入力がたまる前に、両端末とも進行を止める。
 pub const MAX_INPUTS: usize = 64;

@@ -24,6 +24,7 @@ pub mod palette {
     pub const ME: Color = rgb(100, 150, 255);
     pub const FOE: Color = rgb(255, 100, 100);
     pub const YELLOW: Color = rgb(255, 214, 64);
+    pub const ORANGE: Color = rgb(255, 150, 60);
     pub const GREEN: Color = rgb(77, 224, 138);
     pub const POISON: Color = rgb(214, 92, 255);
     pub const COLD: Color = rgb(130, 224, 255);

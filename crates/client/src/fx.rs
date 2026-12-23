@@ -134,9 +134,37 @@ impl Fx {
                 self.play(Sound::Teleport);
             }
             Event::TheWorld { pos, .. } => {
-                self.wave(at(pos), arena_core::consts::THE_WORLD_RANGE, 0.5, palette::YELLOW);
+                self.wave(at(pos), arena_core::consts::ARENA_W, 0.6, palette::YELLOW);
                 self.shake = self.shake.max(5.0);
                 self.play(Sound::TheWorld);
+            }
+            Event::Explosion { who, pos, radius } => {
+                self.wave(at(pos), radius, 0.3, palette::ORANGE);
+                self.burst(at(pos), 14, 300.0, 5.0, palette::ORANGE);
+                self.burst(at(pos), 4, 160.0, 4.0, color(who));
+                self.shake = self.shake.max(3.0);
+                self.play(Sound::Explosion);
+            }
+            Event::LastStand { who, pos } => {
+                self.wave(at(pos), 110.0, 0.5, palette::YELLOW);
+                self.burst(at(pos), 24, 300.0, 5.0, color(who));
+                self.shake = self.shake.max(7.0);
+                self.play(Sound::LastStand);
+            }
+            Event::Frozen { pos, .. } => {
+                self.wave(at(pos), 50.0, 0.4, palette::COLD);
+                self.burst(at(pos), 14, 160.0, 5.0, palette::COLD);
+                self.play(Sound::Freeze);
+            }
+            Event::Deflect { who, pos } => {
+                self.burst(at(pos), 6, 240.0, 3.5, color(who));
+                self.play(Sound::Blocked);
+            }
+            Event::Graze { who, pos } => {
+                self.wave(at(pos), 34.0, 0.2, palette::YELLOW);
+                if who == me {
+                    self.play(Sound::Graze);
+                }
             }
             Event::ReloadDone { who } => {
                 if who == me {

@@ -14,7 +14,7 @@ fn main() {
         let pos = v2(440.0, 20.0);
         let vel = V2::from_angle(i as f32 * 0.012_566_37) * 10.0;
         base.bullets.push(Bullet {
-            pos, prev: pos, vel, radius: 4.0, damage: 0, owner: 1, flags: 0, bounces_left: 200, age: 0, life: 600,
+            pos, prev: pos, vel, radius: 4.0, damage: 0.0, owner: 1, flags: 0, bounces_left: 200, age: 0, life: 600,
         });
     }
     let (mut sim, mut best) = (base.clone(), f64::MAX);

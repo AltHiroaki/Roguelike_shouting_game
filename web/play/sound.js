@@ -79,6 +79,10 @@ const ArenaSound = (() => {
 		/* Pick      */ () => melody([523, 659, 784], 0.07, "triangle", 0.16),
 		/* Win       */ () => melody([523, 659, 784, 1047, 784, 1047], 0.12, "triangle", 0.2),
 		/* Lose      */ () => melody([392, 330, 262, 196], 0.18, "triangle", 0.18),
+		/* Explosion */ () => { tone("sawtooth", 160, 40, 0.25, 0.14); hiss(1100, 0.28, 0.3); },
+		/* Freeze    */ () => melody([1976, 1568, 2349], 0.05, "sine", 0.12),
+		/* LastStand */ () => { melody([262, 392, 523], 0.06, "square", 0.08); hiss(700, 0.3, 0.2); },
+		/* Graze     */ () => tone("sine", 1600, 2200, 0.05, 0.07),
 	];
 	const last = new Float64Array(sounds.length);
 

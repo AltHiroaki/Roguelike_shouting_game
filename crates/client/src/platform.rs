@@ -41,6 +41,10 @@ pub enum Sound {
     Pick,
     Win,
     Lose,
+    Explosion,
+    Freeze,
+    LastStand,
+    Graze,
 }
 
 pub use imp::*;
