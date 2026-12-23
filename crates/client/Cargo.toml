@@ -1,0 +1,18 @@
+[package]
+name = "arena-client"
+description = "VECTOR ARENA の画面と操作(ブラウザ/デスクトップ)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "vector-arena"
+path = "src/main.rs"
+
+[dependencies]
+arena-core = { workspace = true }
+arena-net = { workspace = true }
+macroquad = { version = "0.4.16", default-features = false }
+
+[dev-dependencies]
+fontdue = "0.9"
