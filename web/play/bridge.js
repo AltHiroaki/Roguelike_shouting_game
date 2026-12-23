@@ -67,7 +67,8 @@
 				arena_net_host: (code) => ArenaNet.host(code),
 				arena_net_join: (code) => ArenaNet.join(code),
 				arena_net_close: () => ArenaNet.close(),
-				arena_net_status: () => ArenaNet.status(),
+				// 通信が禁じられた場所に置いた1ファイル版では、オンライン対戦を選べなくする
+				arena_net_status: () => (window.ARENA_OFFLINE ? 9 : ArenaNet.status()),
 				// メモリは後で書き換わるので、送る前に複製する
 				arena_net_send: (ptr, len) => ArenaNet.send(bytesAt(ptr, len).slice()),
 				arena_net_recv(ptr, cap) {

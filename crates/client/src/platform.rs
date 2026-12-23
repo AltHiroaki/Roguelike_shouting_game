@@ -101,7 +101,8 @@ mod imp {
             5 => NetStatus::RoomNotFound,
             6 => NetStatus::RoomFull,
             7 => NetStatus::NoSignal,
-            _ => NetStatus::Blocked,
+            8 => NetStatus::Blocked,
+            _ => NetStatus::Unsupported,
         }
     }
     pub fn net_send(data: &[u8]) {

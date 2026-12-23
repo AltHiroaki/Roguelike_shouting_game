@@ -142,7 +142,7 @@ fn title(ui: &Ui) -> Option<Screen> {
         platform::toggle_fullscreen();
     }
     if !online {
-        g.text("オンライン対戦はブラウザ版で遊べます", vec2(W / 2.0, 640.0), 20.0, palette::DIM, Align::Center);
+        g.text("オンライン対戦はここでは遊べません", vec2(W / 2.0, 640.0), 20.0, palette::DIM, Align::Center);
     }
     g.title(concat!("v", env!("CARGO_PKG_VERSION")), vec2(W - 74.0, H - 24.0), 20.0, palette::DIM, Align::Right);
     next
@@ -291,7 +291,7 @@ fn trouble(s: NetStatus, o: Option<&Online>) -> Option<&'static str> {
         NetStatus::NoSignal => Some("相手を探すためのサーバーにつながりません。通信環境を確かめてください"),
         NetStatus::Blocked => Some("相手と直接つながりません。別のWi-Fiやモバイル回線で試してください"),
         NetStatus::Closed => Some("相手との通信が切れました"),
-        NetStatus::Unsupported => Some("オンライン対戦はブラウザ版で遊べます"),
+        NetStatus::Unsupported => Some("オンライン対戦はここでは遊べません"),
         _ => None,
     }
 }
