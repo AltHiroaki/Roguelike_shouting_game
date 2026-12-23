@@ -24,6 +24,7 @@ pub mod palette {
     pub const ME: Color = rgb(100, 150, 255);
     pub const FOE: Color = rgb(255, 100, 100);
     pub const YELLOW: Color = rgb(255, 214, 64);
+    pub const ORANGE: Color = rgb(255, 150, 60);
     pub const GREEN: Color = rgb(77, 224, 138);
     pub const POISON: Color = rgb(214, 92, 255);
     pub const COLD: Color = rgb(130, 224, 255);
@@ -176,9 +177,10 @@ impl Gfx {
             if "、。」)ー".contains(c) {
                 next.extend(line.pop());
             }
-            // 英単語の途中では切らない
-            if c.is_ascii_alphanumeric() {
-                let tail = line.chars().rev().take_while(|c| c.is_ascii_alphanumeric()).count();
+            // 英単語や「1.5」のような数の途中では切らない
+            let in_word = |c: char| c.is_ascii_alphanumeric() || c == '.';
+            if in_word(c) {
+                let tail = line.chars().rev().take_while(|&c| in_word(c)).count();
                 if tail > 0 && tail < line.chars().count() {
                     next = line.split_off(line.len() - tail);
                 }

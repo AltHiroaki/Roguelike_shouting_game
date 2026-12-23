@@ -175,13 +175,24 @@ fn event_key(e: &Event) -> EventKey {
         Event::RoundStart => (12, 0),
         Event::Picked { who, .. } => (13, who),
         Event::MatchOver { winner } => (14, winner),
+        Event::Explosion { who, .. } => (15, who),
+        Event::LastStand { who, .. } => (16, who),
+        Event::Frozen { who, .. } => (17, who),
+        Event::Deflect { who, .. } => (18, who),
+        Event::Graze { who, .. } => (19, who),
     }
 }
 
 /// 連続して起きるのが普通の演出は、同じフレームのものだけを重複とみなす
 fn slack(e: &Event) -> u32 {
     match e {
-        Event::Hit { .. } | Event::Bounce { .. } | Event::BulletGone { .. } | Event::Heal { .. } => 0,
+        Event::Hit { .. }
+        | Event::Bounce { .. }
+        | Event::BulletGone { .. }
+        | Event::Heal { .. }
+        | Event::Explosion { .. }
+        | Event::Deflect { .. }
+        | Event::Graze { .. } => 0,
         _ => EVENT_SLACK,
     }
 }
