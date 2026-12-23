@@ -31,11 +31,15 @@ pub const PLAYER_WALL_GAP: f32 = 2.0;
 pub const POISON_TIME: u16 = 120;
 pub const POISON_INTERVAL: u32 = 30;
 pub const POISON_DAMAGE_PER_STACK: i32 = 3;
+/// 散弾と組み合わせても即死しないように、重なりの数を抑える
+pub const POISON_MAX_STACK: i32 = 4;
 pub const COLD_TIME: u16 = 180;
 pub const COLD_SPEED: f32 = 0.5;
 pub const THIRST_TIME: u16 = 180;
-pub const THIRST_SPEED: f32 = 1.3;
-pub const CONFIDENCE_TIME: u16 = 180;
+pub const THIRST_SPEED: f32 = 1.5;
+pub const CONFIDENCE_TIME: u16 = 90;
+/// 自信過剰の間、HPを何倍にするか
+pub const CONFIDENCE_HP: i32 = 2;
 pub const DELAY_INTERVAL: u32 = 20;
 
 // --- ガード ---
@@ -44,10 +48,10 @@ pub const GUARD_COOLDOWN: u16 = 300;
 pub const GUARD_DAMAGE_RATE: f32 = 0.1;
 pub const TELEPORT_DISTANCE: f32 = 150.0;
 pub const EXC_DEFENSE_DELAY: u16 = 120;
-pub const INVISIBLE_TIME: u16 = 30;
-pub const REGEN_RATE: f32 = 0.3;
-pub const THE_WORLD_RANGE: f32 = 200.0;
-pub const BUILD_UP_DAMAGE_TAKEN: f32 = 0.7;
+pub const INVISIBLE_TIME: u16 = 90;
+pub const REGEN_RATE: f32 = 0.25;
+pub const THE_WORLD_RANGE: f32 = 250.0;
+pub const BUILD_UP_DAMAGE_TAKEN: f32 = 0.8;
 
 // --- 武器 ---
 pub const AMMO: i32 = 5;

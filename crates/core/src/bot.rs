@@ -26,16 +26,18 @@ impl Level {
     }
 }
 
-struct Skill {
+/// CPUの腕前。[`Level`]にない腕前は、バランスの測定で使う
+#[derive(Clone, Copy, Debug)]
+pub struct Skill {
     /// 判断を更新する間隔。大きいほど反応が遅い
-    think: u32,
+    pub think: u32,
     /// 狙いのぶれ(ラジアン)
-    aim_error: f32,
+    pub aim_error: f32,
     /// 相手の動きをどこまで先読みして撃つか(0〜1)
-    lead: f32,
-    fire_gap: u32,
-    dodges: bool,
-    guard_chance: f32,
+    pub lead: f32,
+    pub fire_gap: u32,
+    pub dodges: bool,
+    pub guard_chance: f32,
 }
 
 pub struct Bot {
@@ -60,6 +62,10 @@ impl Bot {
             Level::Normal => Skill { think: 16, aim_error: 0.13, lead: 0.6, fire_gap: 24, dodges: true, guard_chance: 0.45 },
             Level::Hard => Skill { think: 8, aim_error: 0.05, lead: 1.0, fire_gap: 12, dodges: true, guard_chance: 0.9 },
         };
+        Bot::with_skill(slot, skill, seed)
+    }
+
+    pub fn with_skill(slot: usize, skill: Skill, seed: u64) -> Bot {
         Bot {
             slot,
             skill,

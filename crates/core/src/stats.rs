@@ -93,25 +93,27 @@ impl Stats {
         let s = &mut w.s;
         match a {
             Ability::Hill => {
-                w.damage *= 0.6;
+                w.damage *= 0.8;
                 s.bullet_flags |= flags::DRAIN;
             }
             Ability::Rising => {
                 w.bullet_speed *= 2.0;
-                w.damage *= 0.8;
+                w.damage *= 0.7;
             }
             Ability::Impact => {
-                w.damage *= 2.0;
+                w.damage *= 1.6;
                 w.bullet_speed *= 2.0;
                 w.reload *= 1.5;
-                s.fire_interval += 60;
+                s.fire_interval += 45;
             }
             Ability::Danmaku => {
                 s.pellets += 4;
+                w.damage *= 0.8;
                 w.reload *= 1.3;
             }
             Ability::ReelGun => {
                 s.burst += 2;
+                w.damage *= 0.9;
                 w.reload *= 1.3;
                 s.fire_interval += 30;
             }
@@ -136,16 +138,16 @@ impl Stats {
             Ability::Idaten => {
                 w.speed *= 1.5;
                 w.bullet_speed *= 1.5;
-                w.damage *= 0.6;
-                w.hp *= 0.5;
+                w.damage *= 0.8;
+                w.hp *= 0.75;
             }
             Ability::Cold => {
-                w.reload *= 1.5;
+                w.reload *= 1.25;
                 s.bullet_flags |= flags::COLD;
             }
             Ability::ThreeInOne => {
-                w.damage *= 2.0;
-                w.bullet_speed *= 2.0;
+                w.damage *= 1.4;
+                w.bullet_speed *= 1.4;
                 w.ammo -= 2;
                 w.reload *= 1.5;
             }
@@ -161,10 +163,10 @@ impl Stats {
             Ability::Quick => w.reload *= 0.5,
             Ability::BigBoy => {
                 w.hp *= 1.5;
-                w.radius *= 2.0;
+                w.radius *= 1.5;
             }
             Ability::SmallBoy => {
-                w.hp *= 0.5;
+                w.hp *= 0.75;
                 w.radius *= 0.5;
                 w.speed *= 1.3;
             }
@@ -174,22 +176,21 @@ impl Stats {
             }
             Ability::Shotgun => {
                 s.pellets += 20;
-                w.damage *= 1.1;
                 w.short_range = true;
                 s.spread = Spread::Random(std::f32::consts::FRAC_PI_4);
             }
             Ability::BuildUp => {
-                w.damage *= 1.3;
+                w.damage *= 1.2;
                 w.speed *= 0.7;
             }
             Ability::ExcDefense => {
-                w.hp *= 1.3;
+                w.hp *= 1.2;
                 s.guard_cooldown += 120;
             }
-            Ability::TacReload | Ability::Teleport | Ability::SelfRegen => s.guard_cooldown += 120,
-            Ability::Invisible | Ability::TheWorld => s.guard_cooldown += 300,
+            Ability::TacReload | Ability::Teleport => s.guard_cooldown += 60,
+            Ability::SelfRegen | Ability::Invisible => s.guard_cooldown += 120,
             // 発動条件つきの能力は sim.rs で処理する
-            Ability::Emergency | Ability::Thirst | Ability::Delay | Ability::Confidence => {}
+            Ability::TheWorld | Ability::Emergency | Ability::Thirst | Ability::Delay | Ability::Confidence => {}
         }
     }
 }

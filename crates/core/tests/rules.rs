@@ -116,6 +116,17 @@ fn poison_can_knock_out() {
 }
 
 #[test]
+fn poison_stacks_are_capped() {
+    let mut s = playing(MapKind::Plains);
+    face_off(&mut s, 200.0);
+    for _ in 0..POISON_MAX_STACK + 5 {
+        s.bullets.push(Bullet { damage: 1, flags: flags::POISON, ..bullet(v2(480.0, 270.0), v2(5.0, 0.0)) });
+    }
+    idle(&mut s, 3);
+    assert_eq!(s.players[1].poison_stack, POISON_MAX_STACK);
+}
+
+#[test]
 fn double_knockout_is_a_draw() {
     let mut s = playing(MapKind::Plains);
     for p in &mut s.players {
@@ -184,6 +195,20 @@ fn healing_does_not_shrink_boosted_hp() {
     p.hp = 95;
     p.heal(10);
     assert_eq!(p.hp, 100);
+}
+
+#[test]
+fn confidence_doubles_hp_until_hits_stop() {
+    let mut s = playing(MapKind::Plains);
+    face_off(&mut s, 200.0);
+    s.players[0].gain(Ability::Confidence);
+    s.players[0].hp = 60;
+    s.players[1].hp = 100;
+    s.step([press(Input::FIRE), Input::default()]);
+    idle(&mut s, 30);
+    assert_eq!(s.players[0].hp, 60 * CONFIDENCE_HP);
+    idle(&mut s, CONFIDENCE_TIME as u32);
+    assert_eq!(s.players[0].hp, 60);
 }
 
 #[test]

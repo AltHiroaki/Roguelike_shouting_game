@@ -337,7 +337,7 @@ impl Sim {
         if p.confidence > 0 {
             p.confidence -= 1;
             if p.confidence == 0 && p.hp > 0 {
-                p.hp = (p.hp + 2) / 3;
+                p.hp = (p.hp + CONFIDENCE_HP - 1) / CONFIDENCE_HP;
             }
         }
     }
@@ -513,7 +513,7 @@ impl Sim {
         }
         if b.flags & flags::POISON != 0 {
             p.poison = POISON_TIME;
-            p.poison_stack += 1;
+            p.poison_stack = (p.poison_stack + 1).min(POISON_MAX_STACK);
         }
         if b.flags & flags::COLD != 0 {
             p.cold = COLD_TIME;
@@ -538,7 +538,7 @@ impl Sim {
         }
         if o.has(Ability::Confidence) {
             if o.confidence == 0 {
-                o.hp *= 3;
+                o.hp *= CONFIDENCE_HP;
             }
             o.confidence = CONFIDENCE_TIME;
         }

@@ -73,7 +73,7 @@ cargo run --release -p arena-client       # デスクトップ版(CPU対戦の�
 
 よくある変更:
 
-- **バランス調整**: `crates/core/src/consts.rs`と`stats.rs`。`cargo run --release -p arena-core --example bot_match`で、CPU同士の勝率を見られます。
+- **バランス調整**: `crates/core/src/consts.rs`と`stats.rs`。`cargo run --release -p arena-core --example ability_balance`で能力ごとの勝率を、`bot_match`でCPUの強さと試合の長さを見られます。
 - **能力の追加**: `ability.rs`に項目と説明、`stats.rs`に効果を書きます。書き忘れるとコンパイルエラーになります。
 - **ルールや通信形式を変えたとき**: `crates/net/src/message.rs`の`PROTOCOL`を1つ増やします。古い版との対戦を、接続時に断れます。
 - **画面の文言を変えたとき**: `python3 tools/subset_fonts.py`で、フォントに必要な文字を足します。
@@ -100,6 +100,7 @@ cargo run --release -p arena-client       # デスクトップ版(CPU対戦の�
 - 緊急防御でのガードは、ガードの待ち時間が残っている間は他の能力を発動させない
 - 「世界」は、説明どおり敵の弾だけを消す
 - 手動リロードと、射撃の先行入力を追加した
+- 能力の強さをそろえた(三位一体・自信過剰・弾幕などを弱く、韋駄天・小型化・吸血などを強くした)
 
 ## ライセンス表記
 
