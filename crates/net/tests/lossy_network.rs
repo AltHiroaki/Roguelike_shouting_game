@@ -2,9 +2,9 @@
 
 use arena_core::bot::{Bot, Level};
 use arena_core::rng::Rng;
-use arena_core::{Event, Input, MapKind};
+use arena_core::{Event, Input, MapKind, Sim};
 use arena_net::session::{INPUT_DELAY, MAX_PREDICTION};
-use arena_net::{EndReason, Online, Status};
+use arena_net::{EndReason, Online, Session, Status};
 
 struct Wire {
     delay_ms: f64,
@@ -136,4 +136,21 @@ fn garbage_is_ignored() {
     }
     r.peers[0].tick(Input::default(), 5000.0);
     assert_eq!(r.peers[0].status(), Status::Playing);
+}
+
+#[test]
+fn click_during_stall_is_not_lost() {
+    let mut s = Session::new(Sim::new(MapKind::Plains, 1), 0);
+    while s.can_advance() {
+        s.advance(Input::default());
+    }
+    s.advance(Input { buttons: Input::FIRE | Input::LEFT, ..Input::default() });
+    s.advance(Input::default());
+    let before = s.local_inputs().len();
+    s.receive(s.received(), &[Input::default(); 2]);
+    s.advance(Input::default());
+    s.advance(Input::default());
+    // 射撃は1回だけ届き、すでに離した移動キーは残らない
+    let sent: Vec<u8> = s.local_inputs()[before..].iter().map(|i| i.buttons).collect();
+    assert_eq!(sent, [Input::FIRE, 0]);
 }

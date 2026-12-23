@@ -21,6 +21,8 @@ pub struct Session {
     inputs: [Vec<Input>; 2],
     /// 進める直前の状態と、そのとき相手の入力として使った値
     history: Vec<(Sim, Input)>,
+    /// 相手を待って止まっている間に押されたボタン。進めるようになったときに使う
+    held_buttons: u8,
     first_wrong: Option<u32>,
     shown: VecDeque<(u32, EventKey)>,
     next_check: u32,
@@ -36,6 +38,7 @@ impl Session {
             sim,
             local,
             inputs: [delay.clone(), delay],
+            held_buttons: 0,
             first_wrong: None,
             shown: VecDeque::new(),
             next_check: CHECK_INTERVAL,
@@ -84,12 +87,16 @@ impl Session {
 
     /// 予測の誤りを直してから1フレーム進め、新しく起きた演出を返す。
     /// 相手の入力を待っている間は進まない。
-    pub fn advance(&mut self, input: Input) -> Vec<Event> {
+    pub fn advance(&mut self, mut input: Input) -> Vec<Event> {
         let mut fresh = Vec::new();
         self.repair(&mut fresh);
         if self.can_advance() {
+            input.buttons |= std::mem::take(&mut self.held_buttons);
             self.inputs[self.local].push(input);
             self.step(&mut fresh);
+        } else {
+            // 射撃などは押した瞬間しか伝わらないので、捨てると操作が消えてしまう
+            self.held_buttons |= input.buttons & (Input::FIRE | Input::GUARD | Input::RELOAD);
         }
         self.update_check();
         while self.shown.front().is_some_and(|(f, _)| f + 60 < self.sim.frame) {
