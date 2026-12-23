@@ -1,0 +1,10 @@
+[package]
+name = "arena-core"
+description = "VECTOR ARENA の対戦ルール(描画・通信に依存しない決定論的シミュレーション)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# std の sin/cos/atan2 はOSごとに結果が変わり得る。全端末で同じ結果にするため純Rust実装を使う
+libm = "0.2"

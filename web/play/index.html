@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+	<title>VECTOR ARENA</title>
+	<meta name="description" content="負けるほど強くなる、1対1の撃ち合い。PCでもスマホでも、リンクを開くだけで対戦できます。">
+	<meta name="theme-color" content="#0d111a">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+	<link rel="manifest" href="manifest.webmanifest">
+	<link rel="icon" href="icon.svg" type="image/svg+xml">
+	<link rel="apple-touch-icon" href="icon-192.png">
+	<link rel="stylesheet" href="play.css">
+</head>
+<body>
+	<canvas id="glcanvas" tabindex="1"></canvas>
+	<div id="loading"><p>読み込んでいます…</p></div>
+	<div id="rotate"><p>スマホを横向きにしてください</p></div>
+	<div id="link-box" hidden>
+		<p>このリンクを相手に送ってください</p>
+		<input id="link-text" readonly>
+		<button id="link-close" type="button">閉じる</button>
+	</div>
+	<script src="display.js"></script>
+	<script src="vendor/miniquad-gl.js"></script>
+	<script src="vendor/peerjs.min.js"></script>
+	<script src="sound.js"></script>
+	<script src="net.js"></script>
+	<script src="bridge.js"></script>
+</body>
+</html>
